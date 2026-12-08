@@ -4,11 +4,11 @@ plugins {
 }
 android {
     namespace = "com.liris.reader"
-    compileSdk = 34
+    compileSdk = 35
     defaultConfig {
         applicationId = "com.liris.reader"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 35
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
