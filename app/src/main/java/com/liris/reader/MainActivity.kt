@@ -21,15 +21,25 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.Locale
 
+/**
+ * Liris — mode stylo pointeur, alimenté par l'otoscope Wi-Fi iTiMO.
+ *
+ * La tablette doit être connectée au réseau Wi-Fi de l'otoscope (ITIMO-XXXXXX).
+ * L'app reçoit le flux vidéo (UDP 8031), l'affiche, et sur un simple toucher :
+ * OCR de la ligne sous le cadre -> lecture MOT PAR MOT en grand et à voix haute.
+ */
 class MainActivity : AppCompatActivity() {
 
+    // ---- Flux vidéo ----
     private lateinit var streamView: ImageView
     private lateinit var root: FrameLayout
     private var stream: ItimoStream? = null
     @Volatile private var lastFrame: Bitmap? = null
 
+    // ---- OCR ----
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
+    // ---- Lecteur mot à mot ----
     private var words: List<String> = emptyList()
     private var wordIdx = 0
     private var playing = false
@@ -37,10 +47,10 @@ class MainActivity : AppCompatActivity() {
     private var textSize = 48f
     private var voiceOn = true
     private val themes = listOf(
-        intArrayOf(0xFF000000.toInt(), 0xFFFFD400.toInt()),
-        intArrayOf(0xFF000000.toInt(), 0xFFFFFFFF.toInt()),
-        intArrayOf(0xFFFFFFFF.toInt(), 0xFF000000.toInt()),
-        intArrayOf(0xFF0A1A3A.toInt(), 0xFF7FD4FF.toInt())
+        intArrayOf(0xFF000000.toInt(), 0xFFFFD400.toInt()), // jaune / noir
+        intArrayOf(0xFF000000.toInt(), 0xFFFFFFFF.toInt()), // blanc / noir
+        intArrayOf(0xFFFFFFFF.toInt(), 0xFF000000.toInt()), // noir / blanc
+        intArrayOf(0xFF0A1A3A.toInt(), 0xFF7FD4FF.toInt())  // bleu
     )
     private var themeIdx = 0
     private var wordTimer: android.os.Handler? = null
@@ -68,6 +78,8 @@ class MainActivity : AppCompatActivity() {
         buildStreamView()
     }
 
+    // ================= Flux otoscope =================
+
     @SuppressLint("ClickableViewAccessibility")
     private fun buildStreamView() {
         streamView = ImageView(this).apply {
@@ -77,6 +89,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(streamView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
+        // État de connexion
         val status = TextView(this).apply {
             text = "Recherche de l'otoscope…\n(connectez la tablette au Wi-Fi ITIMO-XXXXXX)"
             setTextColor(0xFF94A3B8.toInt())
@@ -86,6 +99,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(status, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
+        // Cadre du "stylo" (zone qui sera lue)
         val reticle = View(this).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 setStroke(6, 0xFF2DD4BF.toInt())
@@ -104,6 +118,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(hint, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { bottomMargin = 90 })
 
+        // Un toucher = lecture de la ligne
         streamView.setOnClickListener { captureLine() }
 
         stream = ItimoStream(onFrame = { bmp ->
@@ -116,6 +131,12 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+        stream?.onFirstData = {
+            runOnUiThread {
+                if (status.visibility == View.VISIBLE) status.text =
+                    "Signal de l'otoscope reçu… décodage de l'image"
+            }
+        }
         stream?.start()
     }
 
@@ -139,6 +160,7 @@ class MainActivity : AppCompatActivity() {
             }
     }
 
+    /** Ligne la plus crédible : assez longue et majoritairement des lettres. */
     private fun bestLine(fullText: String): String? {
         var best: String? = null
         var bestScore = 0
@@ -150,6 +172,8 @@ class MainActivity : AppCompatActivity() {
         }
         return best
     }
+
+    // ================= Lecteur mot à mot =================
 
     private fun openReader(text: String) {
         stopPlaying()
